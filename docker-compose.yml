@@ -1,0 +1,17 @@
+services:
+  web:
+    build: .
+    container_name: greenleaf-grocers
+    ports:
+      - "5000:5000"
+    environment:
+      - SECRET_KEY=change-this-in-production
+      - DATABASE_PATH=/app/data/greenleaf.db
+      - ALERT_RECIPIENT_EMAIL=owner@greenleafgrocers.local
+    volumes:
+      - greenleaf_data:/app/data
+    command: >
+      sh -c "python -c 'from database.seed_data import seed_database; seed_database()' && python -m flask run --host=0.0.0.0 --port=5000"
+
+volumes:
+  greenleaf_data:
