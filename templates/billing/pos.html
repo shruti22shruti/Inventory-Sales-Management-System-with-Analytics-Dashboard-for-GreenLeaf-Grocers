@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}POS Billing | GreenLeaf Grocers{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Point of Sale (POS) Billing</h1>
+    <p class="page-subtitle">Scan barcodes or search products, build a multi-item bill, apply discounts, and auto-deduct stock.</p>
+  </div>
+  <a href="{{ url_for('billing.history') }}" class="btn btn-secondary">Recent Bills</a>
+</div>
+
+<div id="posFeedback" class="flash-stack" style="display:none;"></div>
+
+<div class="pos-layout">
+  <!-- Left: Product Picker & Barcode Scanner -->
+  <div class="card">
+    <div style="display:grid; grid-template-columns: 1fr 1.4fr; gap:0.75rem;">
+      <div>
+        <label class="form-label" for="barcodeInput">Barcode Scanner Input</label>
+        <input class="form-control" id="barcodeInput" type="text"
+               placeholder="Scan or type barcode + Enter (e.g. 890100000001)" autofocus />
+      </div>
+      <div>
+        <label class="form-label" for="posSearchInput">Search Products</label>
+        <input class="form-control" id="posSearchInput" type="text"
+               placeholder="Type product name or category..." />
+      </div>
+    </div>
+
+    <div class="category-pills" id="categoryPills">
+      <button type="button" class="cat-pill active" data-category="">All Items</button>
+      {% for cat in categories %}
+        <button type="button" class="cat-pill" data-category="{{ cat }}">{{ cat }}</button>
+      {% endfor %}
+    </div>
+
+    <div class="pos-products-grid" id="posProductsGrid">
+      {% for p in products %}
+      <div class="pos-item-card {% if p.stock_qty <= 0 %}out-of-stock{% endif %}"
+           data-id="{{ p.product_id }}"
+           data-name="{{ p.name }}"
+           data-category="{{ p.category }}"
+           data-price="{{ p.unit_price }}"
+           data-stock="{{ p.stock_qty }}"
+           data-barcode="{{ p.barcode or '' }}">
+        <div>
+          <div style="font-size:0.74rem; color:var(--text-muted);">{{ p.category }}</div>
+          <div style="font-weight:700; font-size:0.9rem; margin:0.15rem 0;">{{ p.name }}</div>
+        </div>
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-top:0.35rem;">
+          <span class="tabular-nums" style="font-weight:800; color:var(--brand-green-dark);">
+            ₹{{ "{:,.2f}".format(p.unit_price) }}
+          </span>
+          {% if p.stock_qty == 0 %}
+            <span class="badge badge-danger">Out</span>
+          {% elif p.stock_qty <= p.reorder_level %}
+            <span class="badge badge-warning">{{ p.stock_qty }} left</span>
+          {% else %}
+            <span class="badge badge-success">{{ p.stock_qty }} in stock</span>
+          {% endif %}
+        </div>
+        <button type="button" class="btn btn-primary btn-sm"
+                {% if p.stock_qty <= 0 %}disabled{% endif %}
+                onclick="addToCart({{ p.product_id }})">
+          + Add to Bill
+        </button>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Right: Active Bill Cart -->
+  <div class="card cart-panel">
+    <div class="card-header">
+      <h2 class="card-title">Current Bill</h2>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="clearCart()">Clear</button>
+    </div>
+
+    <div class="cart-items-list" id="cartItemsList">
+      <p style="color:var(--text-muted); font-size:0.88rem; text-align:center; padding:1.5rem 0;">
+        No items added yet. Scan a barcode or click "+ Add to Bill".
+      </p>
+    </div>
+
+    <div style="border-top:1px solid var(--border-color); padding-top:0.85rem;">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.65rem;">
+        <label class="form-label" for="discountInput" style="margin:0;">Discount (%)</label>
+        <input class="form-control tabular-nums" id="discountInput" type="number"
+               min="0" max="100" step="0.5" value="0" style="width:100px; text-align:right;" />
+      </div>
+
+      <div style="display:flex; justify-content:space-between; font-size:0.9rem; margin-bottom:0.35rem;">
+        <span>Subtotal</span>
+        <span class="tabular-nums" id="cartSubtotal">₹0.00</span>
+      </div>
+      <div style="display:flex; justify-content:space-between; font-size:0.9rem; color:var(--text-secondary); margin-bottom:0.5rem;">
+        <span>Discount</span>
+        <span class="tabular-nums" id="cartDiscount">-₹0.00</span>
+      </div>
+      <div style="display:flex; justify-content:space-between; font-size:1.25rem; font-weight:800; color:var(--brand-green-dark); padding-top:0.5rem; border-top:1px dashed var(--border-color); margin-bottom:1rem;">
+        <span>Grand Total</span>
+        <span class="tabular-nums" id="cartTotal">₹0.00</span>
+      </div>
+
+      <button type="button" id="checkoutBtn" class="btn btn-primary" style="width:100%; padding:0.75rem; font-size:0.96rem;"
+              onclick="completeSale()">
+        Complete Sale &amp; Generate Receipt
+      </button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.INITIAL_POS_PRODUCTS = [{% for p in products %}{{ {
+    "product_id": p.product_id,
+    "name": p.name,
+    "category": p.category,
+    "unit_price": p.unit_price,
+    "stock_qty": p.stock_qty,
+    "reorder_level": p.reorder_level,
+    "barcode": p.barcode or ""
+  }|tojson }}{% if not loop.last %},{% endif %}{% endfor %}];
+</script>
+<script src="{{ url_for('static', filename='js/pos.js') }}"></script>
+{% endblock %}

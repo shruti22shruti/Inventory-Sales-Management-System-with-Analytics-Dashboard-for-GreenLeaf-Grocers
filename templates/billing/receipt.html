@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Receipt GL-{{ "%05d"|format(sale.sale_id) }} | GreenLeaf Grocers{% endblock %}
+
+{% block content %}
+<div class="page-header no-print">
+  <div>
+    <h1 class="page-title">Sales Receipt</h1>
+    <p class="page-subtitle">Invoice GL-{{ "%05d"|format(sale.sale_id) }} completed and stock deducted.</p>
+  </div>
+  <div style="display:flex; gap:0.55rem; flex-wrap:wrap;">
+    <button type="button" class="btn btn-primary" onclick="window.print()">Print Receipt</button>
+    <a href="{{ url_for('billing.receipt_pdf', sale_id=sale.sale_id) }}" class="btn btn-secondary">Download PDF</a>
+    <a href="{{ url_for('billing.receipt_csv', sale_id=sale.sale_id) }}" class="btn btn-secondary">Download CSV</a>
+    <a href="{{ url_for('billing.pos') }}" class="btn btn-secondary">+ New Sale</a>
+  </div>
+</div>
+
+<div class="card receipt-card" style="max-width:680px; margin:0 auto; padding:2rem;">
+  <div style="text-align:center; border-bottom:2px solid var(--brand-green); padding-bottom:1rem; margin-bottom:1.25rem;">
+    <h2 style="margin:0; color:var(--brand-green-dark); font-size:1.45rem;">GreenLeaf Grocers</h2>
+    <p style="margin:0.2rem 0 0; font-size:0.86rem; color:var(--text-muted);">
+      Fresh Organic Market &amp; Everyday Essentials
+    </p>
+  </div>
+
+  <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:0.75rem; margin-bottom:1.25rem; font-size:0.88rem;">
+    <div>
+      <div><strong>Invoice #:</strong> GL-{{ "%05d"|format(sale.sale_id) }}</div>
+      <div><strong>Cashier:</strong> {{ sale.cashier_name or sale.cashier_username }} ({{ sale.cashier_username }})</div>
+    </div>
+    <div style="text-align:right;">
+      <div><strong>Date:</strong> {{ sale.sale_date }}</div>
+      <div><strong>Time:</strong> {{ sale.sale_time }}</div>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th style="text-align:center;">Qty</th>
+          <th style="text-align:right;">Unit Price</th>
+          <th style="text-align:right;">Line Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+        <tr>
+          <td>
+            <strong>{{ item.product_name }}</strong>
+            <div style="font-size:0.75rem; color:var(--text-muted);">{{ item.category }}</div>
+          </td>
+          <td style="text-align:center;" class="tabular-nums">{{ item.quantity }}</td>
+          <td style="text-align:right;" class="tabular-nums">₹{{ "{:,.2f}".format(item.price) }}</td>
+          <td style="text-align:right;" class="tabular-nums"><strong>₹{{ "{:,.2f}".format(item.line_total) }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div style="margin-top:1.25rem; margin-left:auto; max-width:260px;">
+    <div style="display:flex; justify-content:space-between; padding:0.25rem 0; font-size:0.9rem;">
+      <span>Subtotal</span>
+      <span class="tabular-nums">₹{{ "{:,.2f}".format(sale.subtotal) }}</span>
+    </div>
+    {% if sale.discount_percent > 0 %}
+    <div style="display:flex; justify-content:space-between; padding:0.25rem 0; font-size:0.9rem; color:var(--text-secondary);">
+      <span>Discount ({{ sale.discount_percent }}%)</span>
+      <span class="tabular-nums">-₹{{ "{:,.2f}".format(sale.discount_amount) }}</span>
+    </div>
+    {% endif %}
+    <div style="display:flex; justify-content:space-between; padding:0.55rem 0 0; margin-top:0.35rem; border-top:2px solid var(--border-color); font-size:1.18rem; font-weight:800; color:var(--brand-green-dark);">
+      <span>Grand Total</span>
+      <span class="tabular-nums">₹{{ "{:,.2f}".format(sale.total_amount) }}</span>
+    </div>
+  </div>
+
+  <p style="text-align:center; margin-top:2rem; font-size:0.84rem; color:var(--text-muted);">
+    Thank you for shopping at GreenLeaf Grocers!
+  </p>
+</div>
+{% endblock %}
