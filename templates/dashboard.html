@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard | GreenLeaf Grocers{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Store Overview</h1>
+    <p class="page-subtitle">Real-time inventory health, revenue KPIs, and loss-prevention alerts.</p>
+  </div>
+  <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
+    <a href="{{ url_for('billing.pos') }}" class="btn btn-primary">+ Open POS Billing</a>
+    <a href="{{ url_for('products.index') }}" class="btn btn-secondary">Manage Products</a>
+    <a href="{{ url_for('reports.index') }}" class="btn btn-secondary">Full Analytics</a>
+  </div>
+</div>
+
+<!-- 5 Core KPIs -->
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-label">Total Revenue</div>
+    <div class="kpi-value tabular-nums">₹{{ "{:,.2f}".format(kpis.total_revenue) }}</div>
+    <div class="kpi-foot">{{ kpis.total_bills }} completed bills</div>
+  </div>
+
+  <div class="kpi-card">
+    <div class="kpi-label">Average Bill Value</div>
+    <div class="kpi-value tabular-nums">₹{{ "{:,.2f}".format(kpis.avg_bill_value) }}</div>
+    <div class="kpi-foot">{{ kpis.total_units_sold }} total units sold</div>
+  </div>
+
+  <div class="kpi-card">
+    <div class="kpi-label">Stock Turnover</div>
+    <div class="kpi-value tabular-nums">{{ kpis.stock_turnover }}x</div>
+    <div class="kpi-foot">{{ kpis.total_stock_units }} units on shelves</div>
+  </div>
+
+  <div class="kpi-card">
+    <div class="kpi-label">Low-Stock Items</div>
+    <div class="kpi-value tabular-nums" style="color: {% if kpis.low_stock_count > 0 %}#b45309{% else %}#15803d{% endif %};">
+      {{ kpis.low_stock_count }}
+    </div>
+    <div class="kpi-foot">Out of {{ kpis.total_products }} active SKUs</div>
+  </div>
+
+  <div class="kpi-card">
+    <div class="kpi-label">Top Category Share</div>
+    <div class="kpi-value tabular-nums">{{ kpis.top_category_share }}%</div>
+    <div class="kpi-foot">{{ kpis.top_category_name }}</div>
+  </div>
+</div>
+
+<!-- Alerts Row -->
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Low-Stock Reorder Alerts ({{ alerts.low_stock_count }})</h2>
+      <a href="{{ url_for('products.index', status='low_stock') }}" class="btn btn-secondary btn-sm">View All</a>
+    </div>
+    {% if alerts.low_stock %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>Stock</th>
+            <th>Reorder Level</th>
+            <th>Supplier</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in alerts.low_stock[:6] %}
+          <tr>
+            <td><strong>{{ item.name }}</strong><br /><span style="font-size:0.76rem; color:var(--text-muted);">{{ item.category }}</span></td>
+            <td>
+              <span class="badge {% if item.stock_qty == 0 %}badge-danger{% else %}badge-warning{% endif %}">
+                {{ item.stock_qty }} left
+              </span>
+            </td>
+            <td class="tabular-nums">{{ item.reorder_level }}</td>
+            <td style="font-size:0.8rem;">{{ item.supplier_name }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <p style="color:var(--text-muted); font-size:0.9rem;">All products are well-stocked above reorder thresholds.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Expiry Watch &le; 15 Days ({{ alerts.expiry_count }})</h2>
+      <a href="{{ url_for('reports.index') }}#expiry" class="btn btn-secondary btn-sm">Expiry Report</a>
+    </div>
+    {% if alerts.expiry %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>Expiry Date</th>
+            <th>Status</th>
+            <th>At-Risk Value</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in alerts.expiry[:6] %}
+          <tr>
+            <td><strong>{{ item.name }}</strong><br /><span style="font-size:0.76rem; color:var(--text-muted);">{{ item.stock_qty }} units in stock</span></td>
+            <td class="tabular-nums">{{ item.expiry_date }}</td>
+            <td>
+              {% if item.days_remaining < 0 %}
+                <span class="badge badge-danger">Expired ({{ item.days_remaining | abs }}d ago)</span>
+              {% else %}
+                <span class="badge badge-warning">{{ item.days_remaining }}d left</span>
+              {% endif %}
+            </td>
+            <td class="tabular-nums">₹{{ "{:,.2f}".format(item.at_risk_value) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <p style="color:var(--text-muted); font-size:0.9rem;">No stocked products are expiring in the next 15 days.</p>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Bottom Row: Top Products & Recent Sales -->
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Top 5 Revenue Products</h2>
+      <a href="{{ url_for('reports.index') }}" class="btn btn-secondary btn-sm">See Top 10</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th>Units Sold</th>
+            <th>Revenue</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in top_products %}
+          <tr>
+            <td><strong>{{ p.name }}</strong><br /><span style="font-size:0.76rem; color:var(--text-muted);">{{ p.category }}</span></td>
+            <td class="tabular-nums">{{ p.quantity_sold }}</td>
+            <td class="tabular-nums"><strong>₹{{ "{:,.2f}".format(p.revenue) }}</strong></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Recent Transactions</h2>
+      <a href="{{ url_for('billing.history') }}" class="btn btn-secondary btn-sm">All Bills</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Invoice</th>
+            <th>Date &amp; Time</th>
+            <th>Cashier</th>
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in recent_sales %}
+          <tr>
+            <td><a href="{{ url_for('billing.receipt', sale_id=s.sale_id) }}" style="color:var(--brand-green); font-weight:600;">GL-{{ "%05d"|format(s.sale_id) }}</a></td>
+            <td class="tabular-nums">{{ s.sale_date }} {{ s.sale_time }}</td>
+            <td>{{ s.cashier_username }}</td>
+            <td class="tabular-nums"><strong>₹{{ "{:,.2f}".format(s.total_amount) }}</strong></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

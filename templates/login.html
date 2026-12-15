@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In | GreenLeaf Grocers</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body class="login-page">
+  <div class="login-card">
+    <div style="display:flex; align-items:center; gap:0.75rem; margin-bottom:1.25rem;">
+      <div class="brand-icon">GL</div>
+      <div>
+        <h1 style="margin:0; font-size:1.3rem;">GreenLeaf Grocers</h1>
+        <p style="margin:0; font-size:0.84rem; color:var(--text-muted);">Inventory, POS Billing &amp; Analytics</p>
+      </div>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        <div class="flash-stack">
+          {% for category, message in messages %}
+            <div class="alert alert-{{ category }}">{{ message }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% endwith %}
+
+    <form method="POST" action="{{ url_for('auth.login') }}">
+      <div style="margin-bottom:0.9rem;">
+        <label class="form-label" for="username">Username</label>
+        <input class="form-control" id="username" name="username" type="text" required autofocus placeholder="Enter username" />
+      </div>
+      <div style="margin-bottom:1.1rem;">
+        <label class="form-label" for="password">Password</label>
+        <input class="form-control" id="password" name="password" type="password" required placeholder="Enter password" />
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%; padding:0.65rem;">
+        Sign In
+      </button>
+    </form>
+
+    <div style="margin-top:1.25rem; padding-top:1rem; border-top:1px solid var(--border-color);">
+      <div style="font-size:0.78rem; font-weight:600; color:var(--text-muted); margin-bottom:0.5rem;">
+        Quick Demo Accounts (click to fill):
+      </div>
+      <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+        <button type="button" class="btn btn-secondary btn-sm" onclick="fillCreds('admin', 'admin123')">
+          Admin - Shruti (admin / admin123)
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="fillCreds('cashier1', 'cashier123')">
+          Cashier - Vikram (cashier1 / cashier123)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function fillCreds(u, p) {
+      document.getElementById('username').value = u;
+      document.getElementById('password').value = p;
+    }
+  </script>
+</body>
+</html>

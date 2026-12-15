@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}GreenLeaf Grocers{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  {% block head_extra %}{% endblock %}
+</head>
+<body>
+  <div class="app-shell">
+    {% if current_user %}
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-icon">GL</div>
+        <div>
+          <div class="brand-title">GreenLeaf Grocers</div>
+          <div class="brand-sub">Inventory &amp; POS Suite</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        {% if current_user.role == 'admin' %}
+          <a href="{{ url_for('dashboard.index') }}"
+             class="nav-link {% if request.endpoint == 'dashboard.index' %}active{% endif %}">
+            <span>Dashboard</span>
+          </a>
+          <a href="{{ url_for('products.index') }}"
+             class="nav-link {% if request.endpoint == 'products.index' %}active{% endif %}">
+            <span>Products &amp; Stock</span>
+            {% if nav_alerts.low_stock_count > 0 %}
+              <span class="nav-badge" title="Low stock items">{{ nav_alerts.low_stock_count }}</span>
+            {% endif %}
+          </a>
+          <a href="{{ url_for('products.suppliers') }}"
+             class="nav-link {% if request.endpoint == 'products.suppliers' %}active{% endif %}">
+            <span>Suppliers</span>
+          </a>
+        {% endif %}
+
+        <a href="{{ url_for('billing.pos') }}"
+           class="nav-link {% if request.endpoint == 'billing.pos' %}active{% endif %}">
+          <span>Billing (POS)</span>
+        </a>
+        <a href="{{ url_for('billing.history') }}"
+           class="nav-link {% if request.endpoint in ['billing.history', 'billing.receipt'] %}active{% endif %}">
+          <span>Bill History</span>
+        </a>
+
+        {% if current_user.role == 'admin' %}
+          <a href="{{ url_for('reports.index') }}"
+             class="nav-link {% if request.endpoint == 'reports.index' %}active{% endif %}">
+            <span>Reports &amp; Analytics</span>
+            {% if nav_alerts.expiry_count > 0 %}
+              <span class="nav-badge" title="Expiring within 15 days">{{ nav_alerts.expiry_count }}</span>
+            {% endif %}
+          </a>
+        {% endif %}
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-meta">
+          <span class="user-name">{{ current_user.full_name or current_user.username }}</span>
+          <span class="role-pill">{{ current_user.role }}</span>
+        </div>
+        <a href="{{ url_for('auth.logout') }}" class="logout-link">Sign out</a>
+      </div>
+    </aside>
+    {% endif %}
+
+    <main class="main-content">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="flash-stack no-print">
+            {% for category, message in messages %}
+              <div class="alert alert-{{ category }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
