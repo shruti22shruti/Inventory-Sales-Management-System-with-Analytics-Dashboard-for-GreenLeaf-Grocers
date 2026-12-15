@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Suppliers | GreenLeaf Grocers{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Suppliers Directory</h1>
+    <p class="page-subtitle">Manage vendor contact details for low-stock restocking.</p>
+  </div>
+</div>
+
+<div class="grid-2" style="grid-template-columns: 1.6fr 1fr;">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Registered Suppliers ({{ suppliers|length }})</h2>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Supplier Name</th>
+            <th>Phone</th>
+            <th>Email</th>
+            <th>Products</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in suppliers %}
+          <tr>
+            <td>
+              <strong>{{ s.name }}</strong>
+              {% if s.address %}
+                <div style="font-size:0.75rem; color:var(--text-muted);">{{ s.address }}</div>
+              {% endif %}
+            </td>
+            <td class="tabular-nums">{{ s.phone }}</td>
+            <td>{{ s.email }}</td>
+            <td><span class="badge badge-info">{{ s.product_count }} SKUs</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Add Supplier</h2>
+    </div>
+    <form method="POST" action="{{ url_for('products.suppliers') }}">
+      <div style="margin-bottom:0.8rem;">
+        <label class="form-label">Supplier Name *</label>
+        <input class="form-control" name="name" required placeholder="e.g. FreshFarms Co." />
+      </div>
+      <div style="margin-bottom:0.8rem;">
+        <label class="form-label">Phone *</label>
+        <input class="form-control" name="phone" required placeholder="+1-555-010-2000" />
+      </div>
+      <div style="margin-bottom:0.8rem;">
+        <label class="form-label">Email *</label>
+        <input class="form-control" name="email" type="email" required placeholder="orders@freshfarms.com" />
+      </div>
+      <div style="margin-bottom:1rem;">
+        <label class="form-label">Address</label>
+        <input class="form-control" name="address" placeholder="Street, City" />
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Add Supplier</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
