@@ -1,0 +1,324 @@
+{% extends "base.html" %}
+{% block title %}Reports &amp; Analytics | GreenLeaf Grocers{% endblock %}
+
+{% block head_extra %}
+<script src="{{ url_for('static', filename='js/plotly.min.js') }}"></script>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Sales &amp; Inventory Analytics</h1>
+    <p class="page-subtitle">Pandas-powered trends, category shares, 7-day forecast, and automated reorder/expiry reports.</p>
+  </div>
+
+  <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+    <div class="btn-group" role="group" aria-label="Chart Metric Toggle">
+      <button type="button" class="btn-toggle active" id="metricRevenueBtn" onclick="setChartMetric('revenue')">
+        Revenue (₹)
+      </button>
+      <button type="button" class="btn-toggle" id="metricQtyBtn" onclick="setChartMetric('quantity')">
+        Quantity (Units)
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Date Range Selector -->
+<div class="card" style="margin-bottom:1.25rem;">
+  <form method="GET" action="{{ url_for('reports.index') }}"
+        style="display:flex; flex-wrap:wrap; gap:0.75rem; align-items:end; justify-content:space-between;">
+    <div style="display:flex; flex-wrap:wrap; gap:0.75rem; align-items:end;">
+      <div>
+        <label class="form-label" for="start_date">Start Date</label>
+        <input class="form-control" id="start_date" name="start_date" type="date" value="{{ start_date }}" />
+      </div>
+      <div>
+        <label class="form-label" for="end_date">End Date</label>
+        <input class="form-control" id="end_date" name="end_date" type="date" value="{{ end_date }}" />
+      </div>
+      <button type="submit" class="btn btn-primary">Apply Date Range</button>
+      <a href="{{ url_for('reports.index') }}" class="btn btn-secondary">All Time</a>
+    </div>
+
+    <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
+      <button type="button" class="btn btn-secondary btn-sm" onclick="applyQuickRange(30)">Last 30 Days</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="applyQuickRange(90)">Last 90 Days</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="triggerLowStockEmail()">Send Low-Stock Email Alert</button>
+    </div>
+  </form>
+  <div id="emailAlertBanner" style="margin-top:0.75rem; display:none;"></div>
+</div>
+
+<!-- KPIs -->
+<div class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-label">Total Revenue</div>
+    <div class="kpi-value tabular-nums">₹{{ "{:,.2f}".format(analytics.kpis.total_revenue) }}</div>
+    <div class="kpi-foot">{{ analytics.kpis.total_bills }} bills in range</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Average Bill Value</div>
+    <div class="kpi-value tabular-nums">₹{{ "{:,.2f}".format(analytics.kpis.avg_bill_value) }}</div>
+    <div class="kpi-foot">{{ analytics.kpis.total_units_sold }} units sold</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Stock Turnover</div>
+    <div class="kpi-value tabular-nums">{{ analytics.kpis.stock_turnover }}x</div>
+    <div class="kpi-foot">{{ analytics.kpis.total_stock_units }} units currently stocked</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Low-Stock Items</div>
+    <div class="kpi-value tabular-nums">{{ analytics.kpis.low_stock_count }}</div>
+    <div class="kpi-foot">{{ analytics.kpis.expiry_count }} expiring &le; 15 days</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Top Category Share</div>
+    <div class="kpi-value tabular-nums">{{ analytics.kpis.top_category_share }}%</div>
+    <div class="kpi-foot">{{ analytics.kpis.top_category_name }}</div>
+  </div>
+</div>
+
+<!-- Interactive Plotly Charts -->
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Daily Trend &amp; 7-Day Forecast</h2>
+      <span class="badge badge-info" id="forecastMetricBadge">Revenue (₹)</span>
+    </div>
+    <div id="dailyForecastChart" style="height:320px;"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Monthly Sales Performance</h2>
+      <span class="badge badge-info" id="monthlyMetricBadge">Revenue (₹)</span>
+    </div>
+    <div id="monthlySalesChart" style="height:320px;"></div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Top 10 Selling Products</h2>
+      <span class="badge badge-info" id="topProdMetricBadge">Revenue (₹)</span>
+    </div>
+    <div id="topProductsChart" style="height:340px;"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Category-Wise Sales Share</h2>
+      <span class="badge badge-info" id="categoryMetricBadge">Revenue (₹)</span>
+    </div>
+    <div id="categoryShareChart" style="height:340px;"></div>
+  </div>
+</div>
+
+<!-- Tabbed Detailed Reports + CSV Exports -->
+<div class="card" id="detailedReportsCard">
+  <div class="tabs-bar">
+    <button type="button" class="tab-btn active" onclick="switchReportTab('daily', this)">Daily Sales</button>
+    <button type="button" class="tab-btn" onclick="switchReportTab('monthly', this)">Monthly Sales</button>
+    <button type="button" class="tab-btn" onclick="switchReportTab('top', this)">Top 10 Products</button>
+    <button type="button" class="tab-btn" onclick="switchReportTab('lowstock', this)">Low Stock ({{ analytics.alerts.low_stock_count }})</button>
+    <button type="button" class="tab-btn" id="expiryTabBtn" onclick="switchReportTab('expiry', this)">Expiry &le; 15d ({{ analytics.alerts.expiry_count }})</button>
+    <button type="button" class="tab-btn" onclick="switchReportTab('slow', this)">Slow-Moving 30d ({{ analytics.slow_moving|length }})</button>
+  </div>
+
+  <!-- Daily Sales Tab -->
+  <div class="tab-pane active" id="tab-daily">
+    <div class="card-header">
+      <h3 class="card-title">Daily Sales Report</h3>
+      <a href="{{ url_for('reports.export_csv', report_type='daily_sales', start_date=start_date, end_date=end_date) }}"
+         class="btn btn-secondary btn-sm">Export CSV</a>
+    </div>
+    <div class="table-wrap" style="max-height:360px; overflow-y:auto;">
+      <table>
+        <thead>
+          <tr><th>Date</th><th>Bills</th><th>Units Sold</th><th>Revenue</th><th>Avg Bill</th></tr>
+        </thead>
+        <tbody>
+          {% for row in analytics.daily_sales|reverse %}
+          <tr>
+            <td class="tabular-nums">{{ row.sale_date }}</td>
+            <td class="tabular-nums">{{ row.bills }}</td>
+            <td class="tabular-nums">{{ row.units_sold }}</td>
+            <td class="tabular-nums"><strong>₹{{ "{:,.2f}".format(row.revenue) }}</strong></td>
+            <td class="tabular-nums">₹{{ "{:,.2f}".format(row.avg_bill) }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No daily sales in selected range.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Monthly Sales Tab -->
+  <div class="tab-pane" id="tab-monthly">
+    <div class="card-header">
+      <h3 class="card-title">Monthly Sales Report</h3>
+      <a href="{{ url_for('reports.export_csv', report_type='monthly_sales', start_date=start_date, end_date=end_date) }}"
+         class="btn btn-secondary btn-sm">Export CSV</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Month</th><th>Bills</th><th>Units Sold</th><th>Revenue</th></tr>
+        </thead>
+        <tbody>
+          {% for row in analytics.monthly_sales %}
+          <tr>
+            <td class="tabular-nums"><strong>{{ row.month }}</strong></td>
+            <td class="tabular-nums">{{ row.bills }}</td>
+            <td class="tabular-nums">{{ row.units_sold }}</td>
+            <td class="tabular-nums"><strong>₹{{ "{:,.2f}".format(row.revenue) }}</strong></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="4" style="text-align:center; color:var(--text-muted);">No monthly sales in selected range.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Top Products Tab -->
+  <div class="tab-pane" id="tab-top">
+    <div class="card-header">
+      <h3 class="card-title">Top 10 Best-Selling Products</h3>
+      <a href="{{ url_for('reports.export_csv', report_type='top_products', start_date=start_date, end_date=end_date) }}"
+         class="btn btn-secondary btn-sm">Export CSV</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Rank</th><th>Product</th><th>Category</th><th>Qty Sold</th><th>Revenue</th><th>Stock Left</th></tr>
+        </thead>
+        <tbody>
+          {% for row in analytics.top_products %}
+          <tr>
+            <td class="tabular-nums">#{{ loop.index }}</td>
+            <td><strong>{{ row.name }}</strong></td>
+            <td><span class="badge badge-info">{{ row.category }}</span></td>
+            <td class="tabular-nums">{{ row.quantity_sold }}</td>
+            <td class="tabular-nums"><strong>₹{{ "{:,.2f}".format(row.revenue) }}</strong></td>
+            <td class="tabular-nums">{{ row.stock_qty }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" style="text-align:center; color:var(--text-muted);">No product sales found.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Low Stock Tab -->
+  <div class="tab-pane" id="tab-lowstock">
+    <div class="card-header">
+      <h3 class="card-title">Low Stock Reorder Report</h3>
+      <a href="{{ url_for('reports.export_csv', report_type='low_stock') }}"
+         class="btn btn-secondary btn-sm">Export CSV</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Product</th><th>Category</th><th>Current Stock</th><th>Reorder Level</th><th>Suggested Order</th><th>Supplier</th></tr>
+        </thead>
+        <tbody>
+          {% for row in analytics.alerts.low_stock %}
+          <tr>
+            <td><strong>{{ row.name }}</strong></td>
+            <td>{{ row.category }}</td>
+            <td>
+              <span class="badge {% if row.stock_qty == 0 %}badge-danger{% else %}badge-warning{% endif %}">
+                {{ row.stock_qty }}
+              </span>
+            </td>
+            <td class="tabular-nums">{{ row.reorder_level }}</td>
+            <td class="tabular-nums"><strong>+{{ row.suggested_reorder_qty }}</strong></td>
+            <td>{{ row.supplier_name }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" style="text-align:center; color:var(--text-muted);">No low-stock items at this time.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Expiry Tab -->
+  <div class="tab-pane" id="tab-expiry">
+    <div class="card-header">
+      <h3 class="card-title">Expiry Report (Items Expiring Within 15 Days)</h3>
+      <a href="{{ url_for('reports.export_csv', report_type='expiry') }}"
+         class="btn btn-secondary btn-sm">Export CSV</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Product</th><th>Category</th><th>Stock Qty</th><th>Expiry Date</th><th>Days Left</th><th>At-Risk Value</th></tr>
+        </thead>
+        <tbody>
+          {% for row in analytics.alerts.expiry %}
+          <tr>
+            <td><strong>{{ row.name }}</strong></td>
+            <td>{{ row.category }}</td>
+            <td class="tabular-nums">{{ row.stock_qty }}</td>
+            <td class="tabular-nums">{{ row.expiry_date }}</td>
+            <td>
+              {% if row.days_remaining < 0 %}
+                <span class="badge badge-danger">Expired ({{ row.days_remaining | abs }}d ago)</span>
+              {% else %}
+                <span class="badge badge-warning">{{ row.days_remaining }} days</span>
+              {% endif %}
+            </td>
+            <td class="tabular-nums"><strong>₹{{ "{:,.2f}".format(row.at_risk_value) }}</strong></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" style="text-align:center; color:var(--text-muted);">No items expiring within 15 days.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Slow Moving Tab -->
+  <div class="tab-pane" id="tab-slow">
+    <div class="card-header">
+      <h3 class="card-title">Slow-Moving Products (Last 30 Days)</h3>
+      <a href="{{ url_for('reports.export_csv', report_type='slow_moving') }}"
+         class="btn btn-secondary btn-sm">Export CSV</a>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Product</th><th>Category</th><th>Stock Qty</th><th>Units Sold (30d)</th><th>Stock Value</th><th>Expiry Date</th></tr>
+        </thead>
+        <tbody>
+          {% for row in analytics.slow_moving %}
+          <tr>
+            <td><strong>{{ row.name }}</strong></td>
+            <td>{{ row.category }}</td>
+            <td class="tabular-nums">{{ row.stock_qty }}</td>
+            <td class="tabular-nums"><span class="badge badge-warning">{{ row.units_30d }}</span></td>
+            <td class="tabular-nums">₹{{ "{:,.2f}".format(row.stock_value) }}</td>
+            <td class="tabular-nums">{{ row.expiry_date }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" style="text-align:center; color:var(--text-muted);">All products have healthy 30-day velocity.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.ANALYTICS_DATA = {{ analytics|tojson }};
+</script>
+<script src="{{ url_for('static', filename='js/reports.js') }}"></script>
+{% endblock %}
